@@ -30,6 +30,8 @@ def result_table(main):
                   "final_fit_seconds", "test_scoring_seconds"]].copy()
     table.columns = ["Method", "Validation accuracy", "Test accuracy",
                      "Final fit (s)", "Test scoring (s)"]
+    table.loc[table["Method"] == "Random reference",
+              ["Final fit (s)", "Test scoring (s)"]] = np.nan
     return table
 
 
@@ -106,7 +108,7 @@ def create_report(output):
     plots = make_plots(output, main)
     table = result_table(main)
     summary = interpretation(metrics)
-    table_html = table.to_html(index=False, float_format=lambda x: f"{x:.4f}", border=0)
+    table_html = table.to_html(index=False, float_format=lambda x: f"{x:.4f}", border=0, na_rep="N/A")
     subgroup = pd.read_csv(output / "subgroup_results.csv")
     sections = [
         "<h1>Next-book prediction</h1>",
@@ -117,7 +119,7 @@ def create_report(output):
         "<p>BPR-derived rows share the same BPR fit, so their training times must not be added. "
         "The fit column shows final refit time, not validation plus final training. "
         "Scoring times sum shared component measurements and are approximate. "
-        "Random-reference time is zero because no random predictor was run.</p>",
+        "Random-reference times show N/A because no random predictor was run.</p>",
         "<h2>Primary comparison</h2>", f"<p>{html.escape(summary)}</p>",
         comparison_table(metrics).to_html(index=False, float_format=lambda x: f"{x:.4f}", border=0),
         "<h2>Protocol and audit</h2>",
@@ -157,7 +159,7 @@ th{background:#edf3fa}pre{background:#f4f6f9;padding:16px;overflow:auto}
 img{max-width:100%;display:block;margin:22px auto}</style></head><body>"""
     (output / "report.html").write_text(document + "\n".join(sections) + "</body></html>", encoding="utf-8")
     cells = [list(table.columns)] + [
-        [f"{x:.4f}" if isinstance(x, float) else str(x) for x in row]
+        ["N/A" if pd.isna(x) else f"{x:.4f}" if isinstance(x, float) else str(x) for x in row]
         for row in table.itertuples(index=False, name=None)
     ]
     markdown = ["| " + " | ".join(cells[0]) + " |", "| " + " | ".join(["---"] * len(cells[0])) + " |"]
