@@ -11,7 +11,8 @@ Run these from the project folder with the pinned environment (`requirements.txt
 3. **EDA tables** (about 5 min): `python genre_eda.py summarize --data genre --output results_genre_eda`
 4. **Pooled dataset** (about 2 min): `python genre_eda.py pool --data genre --output data --users 100000`
 5. **Experiment** (about 47 min on one thread): `python assignment2.py run --data data/goodreads_pooled.csv --output results --ablation`
-6. **Notebook:** `python export_notebook.py --results results --output .` writes `workbook.html`, the file to submit.
+6. **Jaccard baseline** (about 2 min): `python jaccard_baseline.py --results results`
+7. **Notebook:** `python export_notebook.py --results results --output .` writes `workbook.html`, the file to submit.
 
 The earlier run on the Assignment 1 Task 5 file is kept in `results_task5/`. The rest of this README describes `assignment2.py` in general; anywhere it says `task_5_train.csv`, use `data/goodreads_pooled.csv`.
 
