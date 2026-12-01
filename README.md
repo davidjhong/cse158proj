@@ -1,8 +1,21 @@
 # Assignment 2: next-book prediction
 
-This project tests whether recent interaction history improves on long-term personalized ranking. It uses only your Assignment 1 **task_5_train.csv**. You do not need task_5_test.csv or any other task's data.
+This project tests whether recent interaction history improves on long-term personalized ranking. It uses the **UCSD Goodreads genre datasets** (all eight genres), pooled for a random sample of 100,000 users.
 
-The delivered notebook has no course-data results yet. You run the experiment locally. The supplied automated tests use 72 fabricated interactions, never the course CSVs.
+## Current pipeline (pooled Goodreads genres)
+
+Run these from the project folder with the pinned environment (`requirements.txt`, plus `orjson` and `pyarrow` for the data step):
+
+1. **Download.** Use `download.ipynb` to fetch `goodreads_interactions_<genre>.json.gz` and `goodreads_books_<genre>.json.gz` for all eight genres into `genre/` (about 13 GB; the review files are not needed).
+2. **Parse once** (about 5 min): `python genre_eda.py parse --data genre`
+3. **EDA tables** (about 5 min): `python genre_eda.py summarize --data genre --output results_genre_eda`
+4. **Pooled dataset** (about 2 min): `python genre_eda.py pool --data genre --output data --users 100000`
+5. **Experiment** (about 47 min on one thread): `python assignment2.py run --data data/goodreads_pooled.csv --output results --ablation`
+6. **Notebook:** `python export_notebook.py --results results --output .` writes `workbook.html`, the file to submit.
+
+The earlier run on the Assignment 1 Task 5 file is kept in `results_task5/`. The rest of this README describes `assignment2.py` in general; anywhere it says `task_5_train.csv`, use `data/goodreads_pooled.csv`.
+
+The supplied automated tests use 72 fabricated interactions, never real data.
 
 ## 1. Install
 
