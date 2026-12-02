@@ -40,41 +40,41 @@ def item_user_matrix(train):
 
 
 def pairwise_jaccard(X, sizes, left, right, nnz_budget=30_000_000):
-    """Jaccard similarity for each (left[i], right[i]) row pair of X, in batches."""
+    # jaccard for each (left[i], right[i]) row pair of X, done in batches so memory stays ok
     out = np.zeros(len(left), dtype=np.float64)
-    cost = sizes[left] + sizes[right]
+    cost = sizes[left] + sizes[right]  # work per pair ~ both books' user counts
     start = 0
     while start < len(left):
-        # Grow the batch until it holds about nnz_budget nonzeros.
+        # grow the batch until it hits ~nnz_budget nonzeros
         end = start + max(1, int(np.searchsorted(np.cumsum(cost[start:]), nnz_budget)))
         a, b = left[start:end], right[start:end]
-        inter = np.asarray(X[a].multiply(X[b]).sum(axis=1)).ravel()
-        union = sizes[a] + sizes[b] - inter
+        inter = np.asarray(X[a].multiply(X[b]).sum(axis=1)).ravel()  # |U_c ∩ U_j| = dot product of the two binary rows
+        union = sizes[a] + sizes[b] - inter  # |U_c ∪ U_j| = |U_c| + |U_j| - overlap
         out[start:end] = np.divide(inter, union, out=np.zeros_like(inter, dtype=np.float64),
-                                   where=union > 0)
+                                   where=union > 0)  # 0 if neither book has users
         start = end
     return out
 
 
 def jaccard_margins(train, recent, pairs):
-    """Score both candidates of every pair; return mean- and max-Jaccard margins (a - b)."""
-    X, items = item_user_matrix(train)
-    sizes = np.asarray(X.getnnz(axis=1), dtype=np.float64)
+    # score both candidates of each pair, return mean and max jaccard margins (a - b)
+    X, items = item_user_matrix(train)  # item x user binary matrix from training rows
+    sizes = np.asarray(X.getnnz(axis=1), dtype=np.float64)  # |U_c| for every book
     hist = recent[["user", "item"]].copy()
-    hist["j"] = items.get_indexer(hist["item"])
+    hist["j"] = items.get_indexer(hist["item"])  # recent books -> row index
     scores = {}
     for side in ("item_a", "item_b"):
         cand = pd.DataFrame({"pair": np.arange(len(pairs)), "user": pairs["user"].to_numpy(),
                              "c": items.get_indexer(pairs[side])})
-        m = cand.merge(hist[["user", "j"]], on="user")
+        m = cand.merge(hist[["user", "j"]], on="user")  # one row per (pair, recent book)
         m["jac"] = 0.0
-        ok = (m.c.to_numpy() >= 0) & (m.j.to_numpy() >= 0)
-        # Compute each distinct (candidate, recent book) pair once.
+        ok = (m.c.to_numpy() >= 0) & (m.j.to_numpy() >= 0)  # unseen candidate -> -1, leave its jaccard at 0
+        # compute each distinct (candidate, recent book) pair only once
         key = pd.DataFrame({"c": m.c.to_numpy()[ok], "j": m.j.to_numpy()[ok]})
         uniq = key.drop_duplicates().reset_index(drop=True)
         uniq["jac"] = pairwise_jaccard(X, sizes, uniq.c.to_numpy(), uniq.j.to_numpy())
         m.loc[ok, "jac"] = key.merge(uniq, on=["c", "j"], how="left")["jac"].to_numpy()
-        g = m.groupby("pair").jac
+        g = m.groupby("pair").jac  # aggregate over the 5 recent books
         scores[side] = (g.mean().reindex(range(len(pairs)), fill_value=0.0).to_numpy(),
                         g.max().reindex(range(len(pairs)), fill_value=0.0).to_numpy())
     return {"jaccard_mean": scores["item_a"][0] - scores["item_b"][0],
