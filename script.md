@@ -10,7 +10,7 @@ Target: 20 minutes. [Brackets] are actions or things to show; don't read them al
 - Say the section out loud at each change ("Section 3, modeling"); the script already does. The rubric asks for an organization that is "very obvious to graders".
 - If several of you present, split by section (1-2, 3, 4, 5 + conclusion) and say who is talking at each handover.
 - Everything graders see is in workbook.html, the only notebook they get. The EDA is section 2 of it. Zoom the browser (Ctrl +) so code is readable at 1080p.
-- Slide images: the EDA charts are in results_genre_eda/figures/ (eda_figure_1.png to eda_figure_8.png, in order). For the other charts, take a screenshot from workbook.html.
+- Slide numbers match the deck (258RP): some slides are split into a/b. Slide images: EDA charts are in results_genre_eda/figures/ (eda_figure_1.png to eda_figure_8.png); the charts for slides 15a and 17 are in slide_figures/ (made by make_slide_figures.py from the same saved results as the notebook).
 - Export: MP4 (H.264), more than 1 MB. Google Drive sharing set to "Anyone with the link". Put the link in video_url.txt.
 - Add names, or leave them off to blind the submission.
 
@@ -85,7 +85,7 @@ For validity, we tune our one parameter on validation only, score the test set o
 
 ## Section 2: Data and exploratory analysis (2:15-7:00) [workbook.html, section 2]
 
-### Slide 5: Where the data comes from
+### Slides 5a-5b: Where the data comes from (5b = the size bar chart)
 On screen:
 - UCSD Goodreads dataset (Wan and McAuley, RecSys 2018): public Goodreads shelves, crawled in late 2017
 - Built for recommendation research: how shelving, reading, rating and reviewing relate ("behavior chains")
@@ -132,13 +132,13 @@ This uses no model at all. Take two books a user shelved L positions apart: do t
 If order didn't matter, the curve would be flat at the dashed line. Instead it starts high and decays. In fantasy, the previous book has the same author 31% of the time, against 3.5% for a random book from the same shelf. Across genres, that's three to ten times higher.
 Bulk shelving inflates this, so the lighter line only counts pairs shelved at least a day apart. The effect shrinks a lot, but in fantasy, romance and young adult it's still two to two and a half times the baseline. In children's books and poetry it's gone. So the data made a prediction before we built anything, and we'll check it in the results. [OPTIONAL] We used author, not series, because the metadata gives different Harry Potter books different series IDs, so series matching undercounts.
 
-### Slide 9: From eight files to one dataset [sections 2.8 and 2.11, then the pooled audit table]
+### Slides 9a-9b: From eight files to one dataset (9b = overlap heatmaps) [sections 2.8 and 2.11, then the pooled audit table]
 On screen:
 - 21% of users appear in all eight genre files; 83% of books appear in exactly one
 - So we pool genres by user: a random 100,000 of 856,055 users, with every shelf entry in any genre
 - 24.5M rows, minus 4.6M duplicates (same entry in several genre files, identical dates) = 19.9M interactions, 913K books
 - Sampling users, not rows, keeps each reader's timeline complete
-- [Show build_pool in notebook section 2.11]
+- Code: build_pool, notebook section 2.11
 
 **Say:**
 [Show the overlap heatmap.] The genre files aren't separate populations. About one in five users is in all eight, while most books are in just one. So a reader's real history crosses genres, and if we modeled one genre we'd cut it apart.
@@ -171,10 +171,11 @@ On screen:
 - Recent: mean cosine(candidate, last 5 books), using BPR's item vectors
 - Hybrid: BPR / sd_BPR + alpha x recent / sd_recent, alpha chosen on validation
 - Ablation: same hybrid with the full history
+- Jaccard (class baseline): mean over the last 5 books of |U_c ∩ U_j| / |U_c ∪ U_j|, where U = users who shelved the book; no learning
 
 **Say:**
 Section 3, modeling. As an ML problem, the input is a user, their history and a candidate book, and the output is a score. Only one model is actually trained, BPR. Everything else reuses it.
-Popularity scores a book by how often it appears in training. It's cheap, but it gives everyone the same answer.
+Popularity scores a book by how often it appears in training. It's cheap, but it gives everyone the same answer. Jaccard, the similarity model from class, scores a candidate by how many readers it shares with your last five books, with no training.
 BPR learns a 64-number vector for each user and each book, plus a bias per book. It's trained on triples: a user, a book they shelved, and one they didn't, and it pushes the shelved book above the other one. That's our metric, which is why BPR fits this task. It shares information across users, but it can't score books it never saw, and it ignores order completely.
 For recency, we take the user's last five books and average the cosine similarity between the candidate's BPR vector and theirs. If your last five were fantasy, a candidate near fantasy books in the embedding space scores high. We drop the bias and use cosine, so we compare direction, roughly "what kind of book is this", not popularity. No extra training. But it's only an average: it doesn't learn which book tends to follow which.
 
@@ -189,7 +190,7 @@ On screen:
 Two details make this work. First, efficiency. Because the vectors have unit length, the average similarity to five books equals one dot product with the average of those five vectors. So we precompute one "recent profile" per user, and scoring a candidate is a single 64-dimensional dot product. Doing it naively with a book-by-book similarity matrix would mean over 800 billion entries.
 Second, scale. BPR score differences have a standard deviation of about 2.0 in our run, and the recency differences about 0.22. If we just added them, alpha would mostly be fixing units. So we divide each by its standard deviation, measured on random training examples with no labels. Then alpha has a clear meaning: at one, both signals count equally.
 
-### Slide 13: Trade-offs and implementation challenges
+### Slides 13a-13b: Trade-offs (13a) and implementation challenges (13b)
 On screen:
 | | Training | Scoring | Strength | Weakness |
 |---|---|---|---|---|
@@ -237,19 +238,20 @@ Section 4, evaluation. First, how should this task be evaluated? [Show correctne
 This is really AUC, the probability that a true book outranks a comparison book, estimated with one comparison per user. We picked it for three reasons. First, it's what BPR is trained for: the BPR paper shows its objective is a smooth version of AUC. Second, it holds up under sampling. Krichene and Rendle showed at KDD 2020 that metrics like Recall@10, computed on a small sample of candidates, can flip conclusions compared with the full catalog, and AUC is the exception. Third, it's easy to interpret.
 We don't use RMSE because we're not predicting star ratings. What we give up is top-of-list quality: this doesn't tell you whether a book would make someone's top ten.
 
-### Slide 15: Protocol [show make_pairs, then select_weights and the validation search table]
+### Slide 15a: Protocol [show make_pairs and select_weights in the notebook, then the chart on the slide]
 On screen:
 - Comparison book: drawn in proportion to training popularity; never already shelved, never the target
 - Why: uniform draws are mostly obscure books, so "prefer popular" would win without knowing the user
 - alpha from {0, 0.25, 0.5, 1, 2} on validation, then refit on train + validation, then score test once
+- [Image: slide_figures/slide15a_validation_search.png]
 
 **Say:**
 [Show make_pairs.]
 How we pick the comparison book matters a lot. We draw it in proportion to how often it appears in training, excluding anything the user already shelved. If we drew uniformly, most comparison books would be obscure, since a quarter of books appear once, and a model that just prefers popular books would look great without knowing the user. Drawing by popularity makes the comparison book look like a typical book, so the model has to use the user's history.
-[Show the validation search table.]
+[Point at the validation chart, or the validation search table in the notebook.]
 For the recent hybrid, validation accuracy rises from 89.1% at alpha zero to 91.0% at alpha one, then dips slightly at two. The full-history version barely moves at any alpha. Then we freeze alpha, refit on training plus validation, and score the test set once.
 
-### Main results [show the main results table]
+### Slide 15b: Main results [show the main results table]
 On screen:
 | Method | Validation | Test |
 |---|---|---|
@@ -292,6 +294,7 @@ On screen:
 - EDA prediction only partly right: young adult and romance high, but children and comics high too; r = 0.26
 - Next book has the previous book's author: +3.75 pp. Same genre, new author: +2.18. Switches genre: +0.98
 - Genre labels alone (share of last 5 books in the candidate's genre): 0.692, far below BPR's 0.880
+- [Image: slide_figures/slide17_gain_by_genre.png; optional second image: slide17_stay_vs_switch.png]
 
 **Say:**
 Because we pooled genres, we can break the result down by the genre of the true next book. [Point at the left plot.] Recency helps in every genre, from 1.5 points in poetry to 2.4 in young adult, and every interval is above zero.
