@@ -428,27 +428,26 @@ def summarize(data, output):
 # --------------------------------------------------------------------------- pooled dataset
 
 def build_pool(data, out_dir, n_users, seed):
-    """Pool all eight genres for a random sample of users, keeping each user's full
-    cross-genre history. A (user, book) pair that appears in several genre files is kept
-    once. Writes a CSV in the format assignment2.py expects plus a book table."""
+    # pool all 8 genres for a random sample of users, keeping each user's full cross-genre history
+    # (a user-book pair that shows up in several genre files is only kept once)
     import pyarrow.parquet as pq
     parsed, out_dir = Path(data) / "parsed", Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    user_lists = {g: pd.read_parquet(parsed / f"{g}_users.parquet").user_id.to_numpy() for g in GENRES}
-    everyone = np.unique(np.concatenate(list(user_lists.values())))
+    user_lists = {g: pd.read_parquet(parsed / f"{g}_users.parquet").user_id.to_numpy() for g in GENRES}  # every user id in each genre
+    everyone = np.unique(np.concatenate(list(user_lists.values())))  # union across genres
     rng = np.random.default_rng(seed)
-    sample = np.sort(rng.choice(everyone, size=min(n_users, len(everyone)), replace=False))
+    sample = np.sort(rng.choice(everyone, size=min(n_users, len(everyone)), replace=False))  # uniform sample of users (fixed seed)
     parts = []
     for g in GENRES:
         ids = user_lists[g]
         pos = np.searchsorted(sample, ids)
         pos = np.clip(pos, 0, len(sample) - 1)
-        global_index = np.where(sample[pos] == ids, pos, -1)  # genre-local user -> sample index
+        global_index = np.where(sample[pos] == ids, pos, -1)  # genre-local user -> sample index (-1 = not sampled)
         for batch in pq.ParquetFile(parsed / f"{g}.parquet").iter_batches(
                 batch_size=4_000_000, columns=["user", "book", "is_read", "rating", "date_added"]):
             d = batch.to_pandas()
             u = global_index[d.user.to_numpy()]
-            keep = u >= 0
+            keep = u >= 0  # only rows from sampled users
             if keep.any():
                 parts.append(pd.DataFrame({
                     "u": u[keep].astype(np.int32), "book": d.book.to_numpy()[keep],
@@ -458,12 +457,12 @@ def build_pool(data, out_dir, n_users, seed):
     d = pd.concat(parts, ignore_index=True)
     del parts
     raw_rows = len(d)
-    d = d[d.timestamp != MISSING]
+    d = d[d.timestamp != MISSING]  # need a date to order the books
     d = d.sort_values(["u", "book", "timestamp"], kind="stable")
-    dup = d.duplicated(["u", "book"])
-    conflicting = int((d[dup].timestamp.to_numpy() != d.timestamp.shift()[dup].to_numpy()).sum())
-    d = d[~dup].sort_values(["u", "timestamp", "book"], kind="stable")
-    # Book genres = the genre files whose book list contains the book.
+    dup = d.duplicated(["u", "book"])  # same shelf entry from another genre file
+    conflicting = int((d[dup].timestamp.to_numpy() != d.timestamp.shift()[dup].to_numpy()).sum())  # sanity check: duplicates should have identical dates
+    d = d[~dup].sort_values(["u", "timestamp", "book"], kind="stable")  # drop dupes, then put each user's books in time order
+    # book genres = whichever genre files list the book
     books = pd.DataFrame({"book": np.unique(d.book.to_numpy())})
     meta = []
     for g in GENRES:
@@ -474,7 +473,7 @@ def build_pool(data, out_dir, n_users, seed):
     books = books.merge(meta, on="book", how="left")
     books["item"] = "b" + books.book.astype(str)
     books.to_csv(out_dir / "pooled_books.csv", index=False)
-    pooled = pd.DataFrame({"user": pd.Series(sample).str[:16].to_numpy()[d.u.to_numpy()],
+    pooled = pd.DataFrame({"user": pd.Series(sample).str[:16].to_numpy()[d.u.to_numpy()],  # the csv assignment2.py reads (user, item, timestamp)
                            "item": "b" + d.book.astype(str).to_numpy(),
                            "timestamp": d.timestamp.to_numpy(),
                            "is_read": d.is_read.astype(np.int8).to_numpy(),
